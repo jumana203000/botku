@@ -87,18 +87,29 @@
 
 <dialog id="settingsDialog">
   <h3>Pengaturan API</h3>
+  <label>Provider (pilih cepat)</label>
+  <select id="stProv">
+    <option value="">— pilih provider —</option>
+    <option value="https://api.openai.com/v1|gpt-4o-mini">OpenAI</option>
+    <option value="https://api.groq.com/openai/v1|llama-3.3-70b-versatile">Groq (ada yang gratis)</option>
+    <option value="https://openrouter.ai/api/v1|openai/gpt-4o-mini">OpenRouter</option>
+    <option value="https://api.deepseek.com/v1|deepseek-chat">DeepSeek</option>
+    <option value="https://api.mistral.ai/v1|mistral-small-latest">Mistral</option>
+  </select>
   <label>Base URL (OpenAI-compatible)</label>
   <input id="stUrl" placeholder="https://api.openai.com/v1">
-  <div class="hint">Bisa juga Groq, OpenRouter, atau endpoint lain yang kompatibel /chat/completions.</div>
+  <div class="hint">Harus diakhiri <b>/v1</b> (atau base path API-nya). Contoh: <code>https://api.groq.com/openai/v1</code></div>
   <label>API Key</label>
   <input id="stKey" type="password" placeholder="sk-…">
   <div class="hint">Disimpan cuma di browser ini (localStorage). Nggak pernah dikirim ke mana-mana selain ke API yang lu isi.</div>
   <label>Model default</label>
   <input id="stModel" placeholder="gpt-4o-mini">
   <div class="row">
+    <button class="btn" id="stTest">Tes koneksi</button>
     <button class="btn" id="stCancel">Tutup</button>
     <button class="btn pri" id="stSave">Simpan</button>
   </div>
+  <div id="stMsg" class="hint" style="white-space:pre-wrap"></div>
 </dialog>
 
 <script>
@@ -172,15 +183,31 @@ async function callModel(b,text){
   const cfg=S.cfg;
   if(!cfg.apiKey) throw new Error('API key belum diisi. Klik ⚙️ API di kiri bawah.');
   const hist=(S.chats[b.id]||[]).slice(-24).map(m=>({role:m.role,content:m.content}));
-  const res=await fetch(cfg.baseUrl.replace(/\/$/,'')+'/chat/completions',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.apiKey},
-    body:JSON.stringify({model:b.model||cfg.model,messages:[{role:'system',content:sysPrompt(b)},...hist],temperature:0.7})
-  });
+  let res;
+  try{
+    res=await fetch(cfg.baseUrl.replace(/\/$/,'')+'/chat/completions',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.apiKey},
+      body:JSON.stringify({model:b.model||cfg.model,messages:[{role:'system',content:sysPrompt(b)},...hist],temperature:0.7})
+    });
+  }catch(err){
+    throw new Error(diag(err));
+  }
   if(!res.ok){ const t=await res.text(); throw new Error('API '+res.status+': '+t.slice(0,180)) }
   const j=await res.json();
   return (j.choices&&j.choices[0]&&j.choices[0].message.content||'…').trim();
 }
+function diag(err){
+  const u=S.cfg.baseUrl||'';
+  const base='Gagal konek ke API.\n\nPenyebab paling sering:\n'+
+    '1. API key kosong/salah → cek di ⚙️ API.\n'+
+    '2. Base URL salah → harus diakhiri /v1. Sekarang: '+u+'\n'+
+    '3. Provider itu nolak request dari browser (CORS) → coba Groq/OpenRouter, atau pakai endpoint yang ngizinin browser.\n'+
+    '4. Nggak ada internet / jaringan blokir.\n\n'+
+    'Pesan aslinya: '+(err&&err.message||err);
+  return base;
+}
+
 /* ---------- auto memory ---------- */
 async function maybeLearn(b){
   const c=S.chats[b.id]||[];
@@ -230,7 +257,19 @@ $('#bdDelete').onclick=()=>{
 
 /* ---------- settings ---------- */
 $('#settingsBtn').onclick=()=>{$('#stUrl').value=S.cfg.baseUrl;$('#stKey').value=S.cfg.apiKey;$('#stModel').value=S.cfg.model;$('#settingsDialog').showModal()};
-$('#stCancel').onclick=()=>$('#settingsDialog').close();
+$('#stProv').onchange=e=>{const v=e.target.value; if(!v)return; const [u,m]=v.split('|'); $('#stUrl').value=u; $('#stModel').value=m; e.target.value=''};
+$('#stTest').onclick=async()=>{
+  const msg=$('#stMsg'); const u=$('#stUrl').value.trim().replace(/\/$/,''); const k=$('#stKey').value.trim();
+  if(!k){msg.textContent='API key masih kosong.';return}
+  msg.textContent='Ngecek…';
+  try{
+    const r=await fetch(u+'/models',{headers:{'Authorization':'Bearer '+k}});
+    const t=await r.text();
+    if(r.ok){ let n=0; try{n=(JSON.parse(t).data||[]).length}catch(e){} msg.textContent='✅ Nyambung. '+(n?n+' model tersedia':'').toString(); }
+    else msg.textContent='❌ API '+r.status+' — '+t.slice(0,300);
+  }catch(e){ msg.textContent=diag(e) }
+};
+$('#stCancel').onclick=()=>{$('#stMsg').textContent='';$('#settingsDialog').close()};
 $('#stSave').onclick=()=>{S.cfg={baseUrl:$('#stUrl').value.trim()||'https://api.openai.com/v1',apiKey:$('#stKey').value.trim(),model:$('#stModel').value.trim()||'gpt-4o-mini'};save();$('#settingsDialog').close()};
 
 /* ---------- composer ---------- */
