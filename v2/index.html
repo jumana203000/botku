@@ -55,7 +55,7 @@ dialog label{display:block;font-size:12px;color:var(--m);margin:10px 0 4px}
 </div>
 
 <div id="main">
-  <div id="head"><div class="nm" id="bn">—</div><div class="sp"></div><button id="cfgBtn">⚙️ API</button><button id="edBtn">Edit</button></div>
+  <div id="head"><div class="nm" id="bn">—</div><div class="sp"></div><button id="webBtn" title="Bot boleh cari & buka halaman web">🌐 Web: off</button><button id="cfgBtn">⚙️ API</button><button id="edBtn">Edit</button></div>
   <div id="msgs"></div>
   <form id="composer"><textarea id="input" rows="1" placeholder="Ketik pesan…"></textarea><button class="pri" id="send">Kirim</button></form>
 </div>
@@ -84,6 +84,12 @@ const AK='sb_publishable_tfqpTaBJrKbg2W_oR8Kz-Q_FWmMJo-6';
 const $=s=>document.querySelector(s);
 let tok=localStorage.getItem('bk_tok')||'', me=null, bots=[], cur=null, msgs=[], busy=false;
 let cfg=JSON.parse(localStorage.getItem('bk_cfg')||'null')||{u:'',k:'',m:'deepseek-v4.1-flash'};
+let webOn=localStorage.getItem('bk_web')==='1';
+const toolBase=()=>cfg.u.replace(/\/v1\/?$/,'');
+async function tool(path,q){
+  const r=await fetch(toolBase()+'/tool/'+path,q?('?'+new URLSearchParams(q).toString()):'');
+  if(!r.ok)throw new Error('tool '+r.status);return r.json();
+}
 
 const api=(p,o={})=>fetch(SB+p,{...o,headers:{apikey:AK,Authorization:'Bearer '+(tok||AK),'Content-Type':'application/json',...(o.headers||{})}});
 
@@ -146,6 +152,10 @@ $('#bdDel').onclick=async()=>{
   bots=bots.filter(b=>b.id!==ed.id); cur=bots[0]||null; $('#botDlg').close(); drawBots(); if(cur)openBot(cur);
 };
 
+$('#webBtn').onclick=()=>{webOn=!webOn;localStorage.setItem('bk_web',webOn?'1':'0');drawWeb()};
+function drawWeb(){$('#webBtn').textContent='🌐 Web: '+(webOn?'on':'off');$('#webBtn').style.background=webOn?'#1f6b4a':'var(--p2)'}
+drawWeb();
+
 $('#cfgBtn').onclick=()=>{$('#cU').value=cfg.u;$('#cK').value=cfg.k;$('#cM').value=cfg.m;$('#cfgDlg').showModal()};
 $('#cC').onclick=()=>$('#cfgDlg').close();
 $('#cS').onclick=()=>{cfg={u:$('#cU').value.trim(),k:$('#cK').value.trim(),m:$('#cM').value.trim()||'deepseek-v4.1-flash'};localStorage.setItem('bk_cfg',JSON.stringify(cfg));$('#cfgDlg').close()};
@@ -162,7 +172,24 @@ async function send(){
     await api('/rest/v1/messages',{method:'POST',body:JSON.stringify({bot_id:cur.id,user_id:me.id,role:'user',content:t})});
     msgs.push({role:'user',content:t}); drawMsgs();
     if(!cfg.u||!cfg.k)throw new Error('Base URL / API key belum diisi. Klik ⚙️ API.');
-    const sys=(cur.instructions||'Lu asisten yang ramah.')+(cur.memory?'\n\nIngatan:\n'+cur.memory:'');
+    let extra='';
+    if(webOn){
+      const urls=(t.match(/https?:\/\/[^\s]+/g)||[]);
+      try{
+        if(urls.length){
+          let pg=[];
+          for(const ul of urls.slice(0,2)){const d=await tool('fetch',{url:ul});pg.push('# '+d.title+'\n'+d.url+'\n'+d.text.slice(0,4000))}
+          extra='\n\n[Isi halaman yang dibuka]\n'+pg.join('\n\n');
+        }else{
+          const sr=await tool('search',{q:t});
+          let lines=(sr.results||[]).map((x,i)=>(i+1)+'. '+x.title+'\n   '+x.url+'\n   '+x.snippet).join('\n');
+          let pg='';
+          if(sr.results&&sr.results[0]){try{const d=await tool('fetch',{url:sr.results[0].url});pg='\n\n[Isi hasil teratas: '+d.title+']\n'+d.text.slice(0,3500)}catch{}}
+          extra='\n\n[Hasil pencarian web untuk: '+t+']\n'+lines+pg;
+        }
+      }catch(e){extra='\n\n[Alat web gagal: '+e.message+']'}
+    }
+    const sys=(cur.instructions||'Lu asisten yang ramah.')+(cur.memory?'\n\nIngatan:\n'+cur.memory:'')+(webOn?'\n\nLu boleh pakai data dari web yang disertakan. Sebut sumbernya kalau relevan, dan bilang kalau informasinya belum tentu akurat.':'')+extra;
     const body={model:cur.model||cfg.m,messages:[{role:'system',content:sys},...msgs.slice(-24).map(m=>({role:m.role,content:m.content}))],temperature:.7};
     let r;
     try{r=await fetch(cfg.u.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.k},body:JSON.stringify(body)})}
