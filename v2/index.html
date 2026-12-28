@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BotKu v2 — sync cloud</title>
+<style>
+:root{--bg:#0b0f17;--p:#161c28;--p2:#1e2534;--t:#e7ecf5;--m:#8a97ad;--a:#6c8cff;--e:#ff5d6c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;height:100vh;display:flex;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;background:var(--p2);padding:9px 14px}
+button.pri{background:var(--a);color:#fff;font-weight:600}
+input,textarea,select{background:var(--p2);border:1px solid #2a3345;border-radius:10px;padding:9px 12px;width:100%;outline:none}
+input:focus,textarea:focus{border-color:var(--a)}
+.hint{font-size:12px;color:var(--m)}
+#login{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:50}
+#login .box{width:340px;max-width:92vw;background:var(--p);border:1px solid #232c3d;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:10px}
+#login h1{margin:0;font-size:20px}
+#side{width:230px;background:var(--p);border-right:1px solid #1e2736;display:flex;flex-direction:column}
+#side .top{padding:12px;display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid #1e2736}
+#bots{flex:1;overflow:auto;padding:8px}
+.bot{padding:8px 10px;border-radius:10px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.bot:hover{background:var(--p2)}.bot.on{background:#232f4d}
+#side .foot{padding:10px;border-top:1px solid #1e2736;display:flex;flex-direction:column;gap:8px}
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+#head{padding:10px 14px;border-bottom:1px solid #1e2736;display:flex;gap:10px;align-items:center}
+#head .nm{font-weight:600}#head .sp{flex:1}
+#msgs{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:78%;padding:10px 13px;border-radius:14px;white-space:pre-wrap;word-break:break-word}
+.msg.u{align-self:flex-end;background:var(--a);color:#fff;border-bottom-right-radius:4px}
+.msg.a{align-self:flex-start;background:var(--p2);border-bottom-left-radius:4px}
+.msg.er{align-self:flex-start;background:#3a1c22;color:#ffb3ba;font-size:13px}
+#composer{display:flex;gap:8px;padding:12px;border-top:1px solid #1e2736}
+#composer textarea{resize:none;max-height:140px}
+dialog{background:var(--p);color:var(--t);border:1px solid #2a3345;border-radius:16px;width:420px;max-width:94vw;padding:18px}
+dialog::backdrop{background:#000a}
+dialog h3{margin:0 0 10px}
+dialog label{display:block;font-size:12px;color:var(--m);margin:10px 0 4px}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+</style></head><body>
+
+<div id="login"><div class="box">
+  <h1>🤖 BotKu v2</h1>
+  <div class="hint">Login biar bot & chat lu kesimpen di cloud — buka di HP atau laptop, isinya sama.</div>
+  <input id="em" type="email" placeholder="email">
+  <input id="pw" type="password" placeholder="password (min 6)">
+  <div class="row" style="justify-content:stretch;flex-direction:column">
+    <button class="pri" id="doIn">Masuk</button>
+    <button id="doUp">Daftar baru</button>
+  </div>
+  <div id="lmsg" class="hint"></div>
+</div></div>
+
+<div id="side">
+  <div class="top"><b>BotKu</b><button id="newBot">+ Bot</button></div>
+  <div id="bots"></div>
+  <div class="foot"><div id="who" class="hint"></div><button id="out">Keluar</button></div>
+</div>
+
+<div id="main">
+  <div id="head"><div class="nm" id="bn">—</div><div class="sp"></div><button id="cfgBtn">⚙️ API</button><button id="edBtn">Edit</button></div>
+  <div id="msgs"></div>
+  <form id="composer"><textarea id="input" rows="1" placeholder="Ketik pesan…"></textarea><button class="pri" id="send">Kirim</button></form>
+</div>
+
+<dialog id="botDlg">
+  <h3 id="bdT">Bot baru</h3>
+  <label>Nama</label><input id="bdN">
+  <label>Emoji</label><input id="bdE" placeholder="🤖">
+  <label>Instruksi (kepribadian)</label><textarea id="bdI" rows="4"></textarea>
+  <label>Model</label><input id="bdM" placeholder="deepseek-v4.1-flash">
+  <div class="row"><button id="bdDel">Hapus</button><button id="bdC">Batal</button><button class="pri" id="bdS">Simpan</button></div>
+</dialog>
+
+<dialog id="cfgDlg">
+  <h3>Pengaturan API</h3>
+  <label>Base URL (proxy worker)</label><input id="cU" placeholder="https://botku-proxy.xxx.workers.dev/v1">
+  <label>API key</label><input id="cK" type="password">
+  <label>Model default</label><input id="cM" placeholder="deepseek-v4.1-flash">
+  <div class="hint">Disimpen di browser ini aja.</div>
+  <div class="row"><button id="cC">Tutup</button><button class="pri" id="cS">Simpan</button></div>
+</dialog>
+
+<script>
+const SB='https://olwqkfoxvrcuusmbvdyj.supabase.co';
+const AK='sb_publishable_tfqpTaBJrKbg2W_oR8Kz-Q_FWmMJo-6';
+const $=s=>document.querySelector(s);
+let tok=localStorage.getItem('bk_tok')||'', me=null, bots=[], cur=null, msgs=[], busy=false;
+let cfg=JSON.parse(localStorage.getItem('bk_cfg')||'null')||{u:'',k:'',m:'deepseek-v4.1-flash'};
+
+const api=(p,o={})=>fetch(SB+p,{...o,headers:{apikey:AK,Authorization:'Bearer '+(tok||AK),'Content-Type':'application/json',...(o.headers||{})}});
+
+async function auth(path,body){const r=await fetch(SB+'/auth/v1/'+path,{method:'POST',headers:{apikey:AK,'Content-Type':'application/json'},body:JSON.stringify(body)});const t=await r.text();if(!r.ok)throw new Error(t);return JSON.parse(t)}
+
+$('#doIn').onclick=async()=>{try{const j=await auth('token?grant_type=password',{email:$('#em').value.trim(),password:$('#pw').value});tok=j.access_token;me=j.user;localStorage.setItem('bk_tok',tok);boot()}catch(e){$('#lmsg').textContent='❌ '+(e.message||e).slice(0,200)}};
+$('#doUp').onclick=async()=>{try{await auth('signup',{email:$('#em').value.trim(),password:$('#pw').value});$('#lmsg').textContent='✅ Terdaftar. Kalau diminta verifikasi email, cek inbox dulu, lalu klik Masuk.'}catch(e){$('#lmsg').textContent='❌ '+(e.message||e).slice(0,200)}};
+$('#out').onclick=()=>{localStorage.removeItem('bk_tok');location.reload()};
+
+async function boot(){
+  const r=await api('/auth/v1/user');
+  if(!r.ok){$('#login').style.display='flex';return}
+  me=await r.json(); $('#login').style.display='none';
+  $('#who').textContent=me.email||'';
+  await loadBots();
+}
+async function loadBots(){
+  const r=await api('/rest/v1/bots?select=*&order=created_at.asc');
+  if(!r.ok){console.error(await r.text());return}
+  bots=await r.json();
+  if(!bots.length){const c={name:'Asisten',emoji:'🤖',instructions:'Lu asisten pribadi yang ringkas. Jawab pakai bahasa user.',memory:'',model:cfg.m};
+    const nr=await api('/rest/v1/bots',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({...c,user_id:me.id})});
+    bots=[await nr.json()].flat();}
+  if(!cur||!bots.find(b=>b.id===cur.id))cur=bots[0];
+  drawBots(); await openBot(cur);
+}
+function drawBots(){
+  const c=$('#bots');c.innerHTML='';
+  bots.forEach(b=>{const d=document.createElement('div');d.className='bot'+(cur&&b.id===cur.id?' on':'');d.textContent=(b.emoji||'🤖')+' '+b.name;d.onclick=()=>openBot(b);c.appendChild(d)});
+}
+async function openBot(b){
+  if(!b)return; cur=b; drawBots(); $('#bn').textContent=(b.emoji||'🤖')+' '+b.name;
+  const r=await api('/rest/v1/messages?select=*&bot_id=eq.'+b.id+'&order=created_at.asc&limit=200');
+  msgs=await r.json(); drawMsgs();
+}
+function drawMsgs(){
+  const m=$('#msgs');m.innerHTML='';
+  msgs.forEach(x=>{const d=document.createElement('div');d.className='msg '+(x.role==='user'?'u':'a');d.textContent=x.content;m.appendChild(d)});
+  m.scrollTop=1e6;
+}
+$('#newBot').onclick=()=>{editBot(null)}; $('#edBtn').onclick=()=>editBot(cur);
+let ed=null;
+function editBot(b){
+  ed=b; $('#bdT').textContent=b?'Edit bot':'Bot baru';
+  $('#bdN').value=b?b.name:''; $('#bdE').value=b?b.emoji:'🤖';
+  $('#bdI').value=b?(b.instructions||''):''; $('#bdM').value=b?b.model:'';
+  $('#bdDel').style.display=b?'':'none'; $('#botDlg').showModal();
+}
+$('#bdC').onclick=()=>$('#botDlg').close();
+$('#bdS').onclick=async()=>{
+  const d={name:$('#bdN').value.trim(),emoji:$('#bdE').value.trim()||'🤖',instructions:$('#bdI').value.trim(),model:$('#bdM').value.trim()||cfg.m};
+  if(!d.name){alert('Nama wajib');return}
+  if(ed){await api('/rest/v1/bots?id=eq.'+ed.id,{method:'PATCH',body:JSON.stringify(d)});Object.assign(ed,d)}
+  else{const r=await api('/rest/v1/bots',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({...d,user_id:me.id})});const nb=await r.json();bots.push(nb[0]);cur=nb[0]}
+  $('#botDlg').close(); drawBots(); if(cur)openBot(cur);
+};
+$('#bdDel').onclick=async()=>{
+  if(!ed||!confirm('Hapus bot '+ed.name+' + chatnya?'))return;
+  await api('/rest/v1/bots?id=eq.'+ed.id,{method:'DELETE'});
+  bots=bots.filter(b=>b.id!==ed.id); cur=bots[0]||null; $('#botDlg').close(); drawBots(); if(cur)openBot(cur);
+};
+
+$('#cfgBtn').onclick=()=>{$('#cU').value=cfg.u;$('#cK').value=cfg.k;$('#cM').value=cfg.m;$('#cfgDlg').showModal()};
+$('#cC').onclick=()=>$('#cfgDlg').close();
+$('#cS').onclick=()=>{cfg={u:$('#cU').value.trim(),k:$('#cK').value.trim(),m:$('#cM').value.trim()||'deepseek-v4.1-flash'};localStorage.setItem('bk_cfg',JSON.stringify(cfg));$('#cfgDlg').close()};
+
+$('#input').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,140)+'px'});
+$('#input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
+$('#composer').onsubmit=e=>{e.preventDefault();send()};
+
+async function send(){
+  const t=$('#input').value.trim(); if(!t||busy||!cur)return;
+  $('#input').value=''; $('#input').style.height='auto';
+  busy=true; $('#send').disabled=true;
+  try{
+    await api('/rest/v1/messages',{method:'POST',body:JSON.stringify({bot_id:cur.id,user_id:me.id,role:'user',content:t})});
+    msgs.push({role:'user',content:t}); drawMsgs();
+    if(!cfg.u||!cfg.k)throw new Error('Base URL / API key belum diisi. Klik ⚙️ API.');
+    const sys=(cur.instructions||'Lu asisten yang ramah.')+(cur.memory?'\n\nIngatan:\n'+cur.memory:'');
+    const body={model:cur.model||cfg.m,messages:[{role:'system',content:sys},...msgs.slice(-24).map(m=>({role:m.role,content:m.content}))],temperature:.7};
+    let r;
+    try{r=await fetch(cfg.u.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+cfg.k},body:JSON.stringify(body)})}
+    catch(e){throw new Error('Gagal konek ke API. Cek Base URL / koneksi.')}
+    if(!r.ok)throw new Error('API '+r.status+': '+(await r.text()).slice(0,200));
+    const j=await r.json();
+    const reply=(j.choices?.[0]?.message?.content||'…').trim();
+    await api('/rest/v1/messages',{method:'POST',body:JSON.stringify({bot_id:cur.id,user_id:me.id,role:'assistant',content:reply})});
+    msgs.push({role:'assistant',content:reply}); drawMsgs();
+  }catch(e){
+    const d=document.createElement('div');d.className='msg er';d.textContent='⚠️ '+e.message;$('#msgs').appendChild(d);$('#msgs').scrollTop=1e6;
+  }
+  busy=false;$('#send').disabled=false;$('#input').focus();
+}
+boot();
+</script></body></html>
