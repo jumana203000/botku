@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BotKu — bikin bot AI sendiri</title>
+<style>
+  :root{--bg:#0e1013;--panel:#171a20;--panel2:#1e232b;--line:#2a303a;--text:#e8eaee;--muted:#8d96a6;--acc:#6f8cff;}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+  #app{display:flex;height:100%;max-width:1100px;margin:0 auto;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+  aside{width:260px;flex:0 0 260px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px}
+  .brand{font-weight:700;font-size:18px;margin-bottom:14px}
+  .brand span{color:var(--acc)}
+  .btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer;font:inherit}
+  .btn:hover{border-color:var(--acc)}
+  .btn.pri{background:var(--acc);border-color:var(--acc);color:#0b0e14;font-weight:600}
+  #newBot{width:100%;margin-bottom:12px}
+  #botList{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px}
+  .botitem{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:10px;cursor:pointer;border:1px solid transparent;background:transparent;color:inherit;text-align:left;font:inherit}
+  .botitem:hover{background:var(--panel2)}
+  .botitem.on{background:var(--panel2);border-color:var(--acc)}
+  .ava{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:16px;flex:0 0 30px}
+  main{flex:1;display:flex;flex-direction:column;min-width:0}
+  #chatHeader{padding:12px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+  #chatHeader .t{font-weight:600}
+  #chatHeader .s{color:var(--muted);font-size:12px}
+  #chatHeader .sp{flex:1}
+  #messages{flex:1;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+  .msg{max-width:78%;padding:10px 13px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}
+  .msg.me{align-self:flex-end;background:var(--acc);color:#0b0e14}
+  .msg.bot{align-self:flex-start;background:var(--panel2);border:1px solid var(--line)}
+  .msg.err{align-self:center;background:#3a1d1d;border:1px solid #6b2b2b;color:#ffb4b4;font-size:13px}
+  .empty{margin:auto;color:var(--muted);text-align:center;max-width:360px}
+  #composer{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+  #input{flex:1;resize:none;min-height:44px;max-height:160px;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit}
+  dialog{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:16px;padding:18px;width:min(560px,92vw)}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog h3{margin:0 0 12px}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+  input,textarea,select{width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit}
+  textarea{resize:vertical}
+  .row{display:flex;gap:8px;margin-top:16px;justify-content:flex-end}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px}
+  .emoji-pick{display:flex;gap:6px;flex-wrap:wrap}
+  .emoji-pick button{font-size:18px;padding:4px 8px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
+  .emoji-pick button.on{border-color:var(--acc)}
+  @media(max-width:700px){aside{width:64px;flex:0 0 64px;padding:10px 8px}.brand{font-size:0}.brand:first-letter{font-size:20px}.botitem span.txt{display:none}#newBot{padding:9px 4px;font-size:12px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <div class="brand">🤖 Bot<span>Ku</span></div>
+    <button class="btn pri" id="newBot">+ Bot baru</button>
+    <div id="botList"></div>
+    <button class="btn" id="settingsBtn" style="margin-top:10px">⚙️ API</button>
+  </aside>
+  <main>
+    <header id="chatHeader"><div class="t" id="hName">Belum ada bot</div><div class="sp"></div><button class="btn" id="editBtn" style="display:none">Edit</button></header>
+    <div id="messages"></div>
+    <form id="composer" style="display:none">
+      <textarea id="input" placeholder="Tulis pesan… (Enter buat kirim)"></textarea>
+      <button class="btn pri" id="sendBtn">Kirim</button>
+    </form>
+  </main>
+</div>
+
+<dialog id="botDialog">
+  <h3 id="bdTitle">Bot baru</h3>
+  <label>Nama bot</label>
+  <input id="bdName" placeholder="mis. Asisten Riset">
+  <label>Emoji / avatar</label>
+  <div class="emoji-pick" id="bdEmoji"></div>
+  <label>Instruksi (kepribadian & cara kerja bot)</label>
+  <textarea id="bdInstr" rows="4" placeholder="Lu adalah asisten yang…"></textarea>
+  <label>Ingatan (fakta yang diingat bot soal lu)</label>
+  <textarea id="bdMem" rows="3" placeholder="Kosong — nanti tiap chat biar bot belajar sendiri"></textarea>
+  <label>Model (opsional)</label>
+  <input id="bdModel" placeholder="default dari pengaturan API">
+  <div class="row">
+    <button class="btn" id="bdCancel">Batal</button>
+    <button class="btn" id="bdDelete" style="display:none">Hapus bot</button>
+    <button class="btn pri" id="bdSave">Simpan</button>
+  </div>
+</dialog>
+
+<dialog id="settingsDialog">
+  <h3>Pengaturan API</h3>
+  <label>Base URL (OpenAI-compatible)</label>
+  <input id="stUrl" placeholder="https://api.openai.com/v1">
+  <div class="hint">Bisa juga Groq, OpenRouter, atau endpoint lain yang kompatibel /chat/completions.</div>
+  <label>API Key</label>
+  <input id="stKey" type="password" placeholder="sk-…">
+  <div class="hint">Disimpan cuma di browser ini (localStorage). Nggak pernah dikirim ke mana-mana selain ke API yang lu isi.</div>
+  <label>Model default</label>
+  <input id="stModel" placeholder="gpt-4o-mini">
+  <div class="row">
+    <button class="btn" id="stCancel">Tutup</button>
+    <button class="btn pri" id="stSave">Simpan</button>
+  </div>
+</dialog>
+
+<script>
+const LS='botku_v1';
+const EMOJIS=['🤖','🦊','🐱','🧠','✍️','📚','💰','🎧','🧩','🔥','🌙','🐉'];
+let S=load();
+function def(){return{bots:[],chats:{},cfg:{baseUrl:'https://api.openai.com/v1',apiKey:'',model:'gpt-4o-mini'},active:null}}
+function load(){try{const d=JSON.parse(localStorage.getItem(LS));return d&&d.bots?d:def()}catch(e){return def()}}
+function save(){localStorage.setItem(LS,JSON.stringify(S))}
+function id(){return Math.random().toString(36).slice(2,9)}
+const $=s=>document.querySelector(s);
+
+/* ---------- render sidebar ---------- */
+function renderBots(){
+  const el=$('#botList'); el.innerHTML='';
+  if(!S.bots.length){ el.innerHTML='<div class="hint">Belum ada bot. Klik “+ Bot baru”.</div>'; }
+  S.bots.forEach(b=>{
+    const c=document.createElement('button');
+    c.className='botitem'+(b.id===S.active?' on':'');
+    c.innerHTML=`<div class="ava" style="background:#22262f">${b.emoji||'🤖'}</div><span class="txt">${esc(b.name)}</span>`;
+    c.onclick=()=>{S.active=b.id;save();renderBots();renderChat()};
+    el.appendChild(c);
+  });
+  const b=cur();
+  $('#hName').textContent=b?b.name:'Belum ada bot';
+  $('#editBtn').style.display=b?'':'none';
+  $('#composer').style.display=b?'flex':'none';
+}
+function cur(){return S.bots.find(b=>b.id===S.active)}
+function esc(s){return (s+'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+
+/* ---------- render chat ---------- */
+function renderChat(){
+  const m=$('#messages'); m.innerHTML='';
+  const b=cur();
+  if(!b){ m.innerHTML='<div class="empty">Bikin bot pertama lu → klik “+ Bot baru” di kiri.</div>'; return }
+  const c=S.chats[b.id]||[];
+  if(!c.length) m.innerHTML=`<div class="empty">Mulai chat sama ${esc(b.name)}.<br><small>Bot ini ingat percakapan ini di browser lu.</small></div>`;
+  c.forEach(x=>{
+    const d=document.createElement('div');
+    d.className='msg '+(x.role==='user'?'me':'bot');
+    d.textContent=x.content; m.appendChild(d);
+  });
+  m.scrollTop=m.scrollHeight;
+}
+function addMsg(bid,role,content){ (S.chats[bid]=S.chats[bid]||[]).push({role,content}); save(); renderChat(); }
+
+/* ---------- send ---------- */
+let busy=false;
+async function send(){
+  const b=cur(); if(!b||busy) return;
+  const ta=$('#input'); const text=ta.value.trim(); if(!text) return;
+  ta.value=''; ta.style.height='auto';
+  addMsg(b.id,'user',text);
+  busy=true; $('#sendBtn').disabled=true;
+  try{
+    const reply=await callModel(b,text);
+    addMsg(b.id,'assistant',reply);
+    maybeLearn(b);
+  }catch(e){
+    const d=document.createElement('div'); d.className='msg err'; d.textContent='⚠️ '+e.message;
+    $('#messages').appendChild(d); $('#messages').scrollTop=1e6;
+  }
+  busy=false; $('#sendBtn').disabled=false; ta.focus();
+}
+function sysPrompt(b){
+  return (b.instr||'Lu adalah asisten yang ramah dan to the point. Jawab dalam bahasa yang dipakai user.')+
+    (b.mem?'\n\nIngatan (fakta yang udah lu tahu):\n'+b.mem:'');
+}
+async function callModel(b,text){
+  const cfg=S.cfg;
+  if(!cfg.apiKey) throw new Error('API key belum diisi. Klik ⚙️ API di kiri bawah.');
+  const hist=(S.chats[b.id]||[]).slice(-24).map(m=>({role:m.role,content:m.content}));
+  const res=await fetch(cfg.baseUrl.replace(/\/$/,'')+'/chat/completions',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.apiKey},
+    body:JSON.stringify({model:b.model||cfg.model,messages:[{role:'system',content:sysPrompt(b)},...hist],temperature:0.7})
+  });
+  if(!res.ok){ const t=await res.text(); throw new Error('API '+res.status+': '+t.slice(0,180)) }
+  const j=await res.json();
+  return (j.choices&&j.choices[0]&&j.choices[0].message.content||'…').trim();
+}
+/* ---------- auto memory ---------- */
+async function maybeLearn(b){
+  const c=S.chats[b.id]||[];
+  if(c.length<6||c.length%6) return;
+  try{
+    const tail=c.slice(-8).map(m=>(m.role==='user'?'User: ':'Bot: ')+m.content).join('\n').slice(0,2500);
+    const res=await fetch(S.cfg.baseUrl.replace(/\/$/,'')+'/chat/completions',{
+      method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.cfg.apiKey},
+      body:JSON.stringify({model:b.model||S.cfg.model,temperature:0.2,messages:[
+        {role:'system',content:'Update catatan ingatan bot dari percakapan. Tulis 3-8 fakta baru yang stabil soal user/preferensi/proyek. Maks 150 kata. Bahasa Indonesia. Kalau nggak ada yang baru, tulis yang lama,'},
+        {role:'user',content:'INGATAN LAMA:\n'+(b.mem||'(kosong)')+'\n\nPERCAKAPAN TERBARU:\n'+tail}
+      ]})
+    });
+    const j=await res.json(); const m=(j.choices[0].message.content||'').trim();
+    if(m){ b.mem=m; save() }
+  }catch(e){}
+}
+
+/* ---------- bot dialog ---------- */
+let editing=null, pickEmoji='🤖';
+function openBot(b){
+  editing=b||null; pickEmoji=b?b.emoji:'🤖';
+  $('#bdTitle').textContent=b?'Edit bot':'Bot baru';
+  $('#bdName').value=b?b.name:'';
+  $('#bdInstr').value=b?b.instr:'';
+  $('#bdMem').value=b?b.mem:'';
+  $('#bdModel').value=b?b.model:'';
+  $('#bdDelete').style.display=b?'':'none';
+  const ep=$('#bdEmoji'); ep.innerHTML='';
+  EMOJIS.forEach(e=>{const x=document.createElement('button');x.type='button';x.textContent=e;x.className=e===pickEmoji?'on':'';x.onclick=()=>{pickEmoji=e;openBot(editing)};ep.appendChild(x)});
+  $('#botDialog').showModal();
+}
+$('#newBot').onclick=()=>openBot(null);
+$('#editBtn').onclick=()=>openBot(cur());
+$('#bdCancel').onclick=()=>$('#botDialog').close();
+$('#bdSave').onclick=()=>{
+  const name=$('#bdName').value.trim(); if(!name){alert('Nama bot wajib diisi');return}
+  const data={name,emoji:pickEmoji,instr:$('#bdInstr').value.trim(),mem:$('#bdMem').value.trim(),model:$('#bdModel').value.trim()};
+  if(editing){Object.assign(editing,data)}else{const b={id:id(),...data};S.bots.push(b);S.active=b.id}
+  save();$('#botDialog').close();renderBots();renderChat();
+};
+$('#bdDelete').onclick=()=>{
+  if(!editing)return; if(!confirm('Hapus bot “'+editing.name+'” + semua chatnya?'))return;
+  S.bots=S.bots.filter(b=>b.id!==editing.id); delete S.chats[editing.id];
+  S.active=S.bots[0]?S.bots[0].id:null; save(); $('#botDialog').close(); renderBots(); renderChat();
+};
+
+/* ---------- settings ---------- */
+$('#settingsBtn').onclick=()=>{$('#stUrl').value=S.cfg.baseUrl;$('#stKey').value=S.cfg.apiKey;$('#stModel').value=S.cfg.model;$('#settingsDialog').showModal()};
+$('#stCancel').onclick=()=>$('#settingsDialog').close();
+$('#stSave').onclick=()=>{S.cfg={baseUrl:$('#stUrl').value.trim()||'https://api.openai.com/v1',apiKey:$('#stKey').value.trim(),model:$('#stModel').value.trim()||'gpt-4o-mini'};save();$('#settingsDialog').close()};
+
+/* ---------- composer ---------- */
+$('#composer').onsubmit=e=>{e.preventDefault();send()};
+$('#input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
+$('#input').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=e.target.scrollHeight+'px'});
+
+/* ---------- boot ---------- */
+if(!S.bots.length){
+  const b={id:id(),name:'Asisten',emoji:'🤖',instr:'Lu adalah asisten pribadi yang ringkas dan jelas. Jawab pakai bahasa user.',mem:'',model:''};
+  S.bots.push(b); S.active=b.id; save();
+}
+renderBots(); renderChat();
+</script>
+</body>
+</html>
